@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ESO 3-Class Archetype Picker</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; line-height: 1.35; }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 12px; }
+    .row { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 14px 0 18px; }
+    @media (min-width: 720px) { .row { grid-template-columns: repeat(3, 1fr); } }
+    label { display: block; font-size: 12px; opacity: 0.75; margin-bottom: 6px; }
+    select { width: 100%; padding: 10px 12px; font-size: 14px; }
+    .card { border: 1px solid #ddd; border-radius: 10px; padding: 14px 16px; background: #fafafa; }
+    .resultTitle { font-size: 12px; opacity: 0.7; margin-bottom: 6px; }
+    .resultName { font-size: 20px; font-weight: 700; }
+    .hint { font-size: 13px; opacity: 0.8; margin-top: 8px; }
+    .warn { color: #8a2b2b; font-size: 13px; margin-top: 8px; display:none; }
+    button { padding: 10px 12px; font-size: 14px; cursor: pointer; }
+    .btnRow { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>ESO 3-Class Archetype Picker</h1>
+
+    <div class="row">
+      <div>
+        <label for="c1">Class 1</label>
+        <select id="c1"></select>
+      </div>
+      <div>
+        <label for="c2">Class 2</label>
+        <select id="c2"></select>
+      </div>
+      <div>
+        <label for="c3">Class 3</label>
+        <select id="c3"></select>
+      </div>
+    </div>
+
+    <div class="card" aria-live="polite">
+      <div class="resultTitle">Archetype</div>
+      <div id="result" class="resultName">Choose three classes.</div>
+      <div id="combo" class="hint"></div>
+      <div id="warn" class="warn">No archetype name found for this combination (check spelling/entries).</div>
+
+      <div class="btnRow">
+        <button id="swap12" type="button">Swap 1 ↔ 2</button>
+        <button id="swap23" type="button">Swap 2 ↔ 3</button>
+        <button id="reset" type="button">Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Canonical class labels (used in dropdowns)
+    const CLASSES = [
+      "Dragonknight",
+      "Templar",
+      "Sorcerer",
+      "Nightblade",
+      "Warden",
+      "Necromancer",
+      "Arcanist"
+    ];
+
+    // Helper: create a stable key for any triple by sorting values
+    // Key format: "Arcanist|Dragonknight|Templar"
+    function keyOf(a, b, c) {
+      return [a, b, c].slice().sort().join("|");
+    }
+
+    // MASTER MAP: all 84 identities (AAA + AAB + ABC)
+    // Keys are ALWAYS sorted triples, so order in dropdowns does not matter.
+    const ARCHETYPES = {
+      // --- I. Pure (AAA) ---
+      [keyOf("Dragonknight","Dragonknight","Dragonknight")]: "Scion of the Flame",
+      [keyOf("Templar","Templar","Templar")]: "Divine Paragon",
+      [keyOf("Sorcerer","Sorcerer","Sorcerer")]: "Arcane Conduit",
+      [keyOf("Nightblade","Nightblade","Nightblade")]: "Shadow Disciple",
+      [keyOf("Warden","Warden","Warden")]: "Primal Grovekeeper",
+      [keyOf("Necromancer","Necromancer","Necromancer")]: "Bearer of the Black Arts",
+      [keyOf("Arcanist","Arcanist","Arcanist")]: "Keeper of the Old Scripts",
+
+      // --- II. Dual-dominant (AAB) ---
+      // Dragonknight-dominant (DK DK X)
+      [keyOf("Dragonknight","Dragonknight","Templar")]: "Flamebound Justicar",
+      [keyOf("Dragonknight","Dragonknight","Sorcerer")]: "Stormforged Wyrm",
+      [keyOf("Dragonknight","Dragonknight","Nightblade")]: "Ashclaw Ravager",
+      [keyOf("Dragonknight","Dragonknight","Warden")]: "Volcanic Earthwarden",
+      [keyOf("Dragonknight","Dragonknight","Necromancer")]: "Cindergrave Knight",
+      [keyOf("Dragonknight","Dragonknight","Arcanist")]: "Runeblood Warmaster",
+
+      // Templar-dominant (Templar Templar X)
+      [keyOf("Templar","Templar","Dragonknight")]: "Sunfire Paladin",
+      [keyOf("Templar","Templar","Sorcerer")]: "Radiant Spellwarden",
+      [keyOf("Templar","Templar","Nightblade")]: "Veiled Inquisitor",
+      [keyOf("Templar","Templar","Warden")]: "Light of the Green Pact",
+      [keyOf("Templar","Templar","Necromancer")]: "Grave-Absolver",
+      [keyOf("Templar","Templar","Arcanist")]: "Scripted Luminary",
+
+      // Sorcerer-dominant (Sorcerer Sorcerer X)
+      [keyOf("Sorcerer","Sorcerer","Dragonknight")]: "Molten Arcanist",
+      [keyOf("Sorcerer","Sorcerer","Templar")]: "Sanctioned Magus",
+      [keyOf("Sorcerer","Sorcerer","Nightblade")]: "Voidweaver",
+      [keyOf("Sorcerer","Sorcerer","Warden")]: "Tempest Druid",
+      [keyOf("Sorcerer","Sorcerer","Necromancer")]: "Blight Savant",
+      [keyOf("Sorcerer","Sorcerer","Arcanist")]: "Cipher Archmage",
+
+      // Nightblade-dominant (Nightblade Nightblade X)
+      [keyOf("Nightblade","Nightblade","Dragonknight")]: "Ember Assassin",
+      [keyOf("Nightblade","Nightblade","Templar")]: "Silent Confessor",
+      [keyOf("Nightblade","Nightblade","Sorcerer")]: "Shockblade Cutthroat",
+      [keyOf("Nightblade","Nightblade","Warden")]: "Feral Shadowstalker",
+      [keyOf("Nightblade","Nightblade","Necromancer")]: "Corpseknife Adept",
+      [keyOf("Nightblade","Nightblade","Arcanist")]: "Scripted Slayer",
+
+      // Warden-dominant (Warden Warden X)
+      [keyOf("Warden","Warden","Dragonknight")]: "Ashroot Guardian",
+      [keyOf("Warden","Warden","Templar")]: "Verdant Crusader",
+      [keyOf("Warden","Warden","Sorcerer")]: "Stormbloom Shaman",
+      [keyOf("Warden","Warden","Nightblade")]: "Wildshade Hunter",
+      [keyOf("Warden","Warden","Necromancer")]: "Rotwood Shepherd",
+      [keyOf("Warden","Warden","Arcanist")]: "Glyph of the Grove",
+
+      // Necromancer-dominant (Necromancer Necromancer X)
+      [keyOf("Necromancer","Necromancer","Dragonknight")]: "Gravefire Reaver",
+      [keyOf("Necromancer","Necromancer","Templar")]: "Consecrated Defiler",
+      [keyOf("Necromancer","Necromancer","Sorcerer")]: "Plague Arcanist",
+      [keyOf("Necromancer","Necromancer","Nightblade")]: "Umbral Mortician",
+      [keyOf("Necromancer","Necromancer","Warden")]: "Carrion Grovecaller",
+      [keyOf("Necromancer","Necromancer","Arcanist")]: "Script of Unmaking",
+
+      // Arcanist-dominant (Arcanist Arcanist X)
+      [keyOf("Arcanist","Arcanist","Dragonknight")]: "Runeforged Conqueror",
+      [keyOf("Arcanist","Arcanist","Templar")]: "Apocryphal Justicar",
+      [keyOf("Arcanist","Arcanist","Sorcerer")]: "Glyphstorm Savant",
+      [keyOf("Arcanist","Arcanist","Nightblade")]: "Inkveil Eliminator",
+      [keyOf("Arcanist","Arcanist","Warden")]: "Verdant Codexkeeper",
+      [keyOf("Arcanist","Arcanist","Necromancer")]: "Black Script Hierophant",
+
+      // --- III. Three-class hybrids (ABC) ---
+      // Dragonknight hybrids
+      [keyOf("Dragonknight","Templar","Sorcerer")]: "Sunforged Battlemage",
+      [keyOf("Dragonknight","Templar","Nightblade")]: "Crimson Inquisitor",
+      [keyOf("Dragonknight","Templar","Warden")]: "Ashen Paladin of the Wilds",
+      [keyOf("Dragonknight","Templar","Necromancer")]: "Gravefire Justicar",
+      [keyOf("Dragonknight","Templar","Arcanist")]: "Runebound Crusader",
+      [keyOf("Dragonknight","Sorcerer","Nightblade")]: "Shadowflame Reaver",
+      [keyOf("Dragonknight","Sorcerer","Warden")]: "Stormscale Wyrdcaller",
+      [keyOf("Dragonknight","Sorcerer","Necromancer")]: "Infernal Lichknight",
+      [keyOf("Dragonknight","Sorcerer","Arcanist")]: "Obsidian Spellbreaker",
+      [keyOf("Dragonknight","Nightblade","Warden")]: "Bloodfang Stalker",
+      [keyOf("Dragonknight","Nightblade","Necromancer")]: "Ashborn Executioner",
+      [keyOf("Dragonknight","Nightblade","Arcanist")]: "Runeshadow Enforcer",
+      [keyOf("Dragonknight","Warden","Necromancer")]: "Blightwarden Colossus",
+      [keyOf("Dragonknight","Warden","Arcanist")]: "Stonecircle Sentinel",
+      [keyOf("Dragonknight","Necromancer","Arcanist")]: "Ebon Cataclysmist",
+
+      // Templar hybrids
+      [keyOf("Templar","Sorcerer","Nightblade")]: "Radiant Spellblade",
+      [keyOf("Templar","Sorcerer","Warden")]: "Auroral Lifecaller",
+      [keyOf("Templar","Sorcerer","Necromancer")]: "Consecrated Warlock",
+      [keyOf("Templar","Sorcerer","Arcanist")]: "Illuminated Arcanum",
+      [keyOf("Templar","Nightblade","Warden")]: "Lightbound Huntmaster",
+      [keyOf("Templar","Nightblade","Necromancer")]: "Silent Penitent",
+      [keyOf("Templar","Nightblade","Arcanist")]: "Veiled Sigilbearer",
+      [keyOf("Templar","Warden","Necromancer")]: "Gravebloom Hierophant",
+      [keyOf("Templar","Warden","Arcanist")]: "Verdant Luminary",
+      [keyOf("Templar","Necromancer","Arcanist")]: "Sanctified Reanimator",
+
+      // Remaining hybrids
+      [keyOf("Sorcerer","Nightblade","Warden")]: "Stormcloak Predator",
+      [keyOf("Sorcerer","Nightblade","Necromancer")]: "Void Channel Assassin",
+      [keyOf("Sorcerer","Nightblade","Arcanist")]: "Cipherblade Adept",
+      [keyOf("Sorcerer","Warden","Necromancer")]: "Tempest of Thorns",
+      [keyOf("Sorcerer","Warden","Arcanist")]: "Runewild Savant",
+      [keyOf("Sorcerer","Necromancer","Arcanist")]: "Eldritch Plaguecaster",
+      [keyOf("Nightblade","Warden","Necromancer")]: "Dreadwood Stalker",
+      [keyOf("Nightblade","Warden","Arcanist")]: "Glyphbound Ranger",
+      [keyOf("Nightblade","Necromancer","Arcanist")]: "Umbral Scriptkiller",
+      [keyOf("Warden","Necromancer","Arcanist")]: "Circle of the Verdant Grave",
+    };
+
+    // --- UI wiring ---
+    const el1 = document.getElementById("c1");
+    const el2 = document.getElementById("c2");
+    const el3 = document.getElementById("c3");
+    const result = document.getElementById("result");
+    const combo = document.getElementById("combo");
+    const warn = document.getElementById("warn");
+
+    function addOptions(select) {
+      const opt0 = document.createElement("option");
+      opt0.value = "";
+      opt0.textContent = "— Select —";
+      select.appendChild(opt0);
+
+      for (const c of CLASSES) {
+        const opt = document.createElement("option");
+        opt.value = c;
+        opt.textContent = c;
+        select.appendChild(opt);
+      }
+    }
+
+    addOptions(el1);
+    addOptions(el2);
+    addOptions(el3);
+
+    // Optional defaults (comment out if you want blank)
+    // el1.value = "Dragonknight";
+    // el2.value = "Templar";
+    // el3.value = "Sorcerer";
+
+    function update() {
+      warn.style.display = "none";
+
+      const a = el1.value;
+      const b = el2.value;
+      const c = el3.value;
+
+      if (!a || !b || !c) {
+        result.textContent = "Choose three classes.";
+        combo.textContent = "";
+        return;
+      }
+
+      const k = keyOf(a, b, c);
+      const name = ARCHETYPES[k];
+
+      combo.textContent = `Selection: ${a} · ${b} · ${c} (order-insensitive lookup)`;
+
+      if (name) {
+        result.textContent = name;
+      } else {
+        result.textContent = "Unknown Archetype";
+        warn.style.display = "block";
+      }
+    }
+
+    el1.addEventListener("change", update);
+    el2.addEventListener("change", update);
+    el3.addEventListener("change", update);
+
+    document.getElementById("swap12").addEventListener("click", () => {
+      const t = el1.value; el1.value = el2.value; el2.value = t; update();
+    });
+    document.getElementById("swap23").addEventListener("click", () => {
+      const t = el2.value; el2.value = el3.value; el3.value = t; update();
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      el1.value = ""; el2.value = ""; el3.value = ""; update();
+    });
+
+    update();
+  </script>
+</body>
+</html>

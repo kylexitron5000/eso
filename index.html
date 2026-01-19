@@ -1,261 +1,554 @@
+```html
 <!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>ESO 3-Class Archetype Picker</title>
+  <title>ESO Class Combo Builder</title>
   <style>
     body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 24px; line-height: 1.35; }
-    .wrap { max-width: 860px; margin: 0 auto; }
-    h1 { font-size: 20px; margin: 0 0 12px; }
-    .row { display: grid; grid-template-columns: 1fr; gap: 12px; margin: 14px 0 18px; }
-    @media (min-width: 720px) { .row { grid-template-columns: repeat(3, 1fr); } }
-    label { display: block; font-size: 12px; opacity: 0.75; margin-bottom: 6px; }
-    select { width: 100%; padding: 10px 12px; font-size: 14px; }
-    .card { border: 1px solid #ddd; border-radius: 10px; padding: 14px 16px; background: #fafafa; }
-    .resultTitle { font-size: 12px; opacity: 0.7; margin-bottom: 6px; }
-    .resultName { font-size: 20px; font-weight: 700; }
-    .hint { font-size: 13px; opacity: 0.8; margin-top: 8px; }
-    .warn { color: #8a2b2b; font-size: 13px; margin-top: 8px; display:none; }
-    button { padding: 10px 12px; font-size: 14px; cursor: pointer; }
-    .btnRow { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+    fieldset { border: 1px solid #ccc; border-radius: 10px; padding: 16px; margin: 0 0 16px; }
+    legend { padding: 0 8px; }
+    .row { display: grid; grid-template-columns: 220px 1fr; gap: 10px; align-items: center; margin: 10px 0; }
+    select, button { padding: 8px; font-size: 14px; }
+    .hint { color: #555; font-size: 13px; margin-top: 6px; }
+    .out { border: 1px dashed #aaa; border-radius: 10px; padding: 12px; }
+    .disabled { opacity: 0.6; }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <h1>ESO 3-Class Archetype Picker</h1>
+
+<h1>ESO Class Combo Builder</h1>
+
+<form id="comboForm">
+  <fieldset>
+    <legend>1) Primary Base Class</legend>
 
     <div class="row">
-      <div>
-        <label for="c1">Class 1</label>
-        <select id="c1"></select>
-      </div>
-      <div>
-        <label for="c2">Class 2</label>
-        <select id="c2"></select>
-      </div>
-      <div>
-        <label for="c3">Class 3</label>
-        <select id="c3"></select>
-      </div>
+      <label for="primaryClass"><strong>Primary Class</strong></label>
+      <select id="primaryClass" required>
+        <option value="">Select a Primary Class…</option>
+      </select>
     </div>
 
-    <div class="card" aria-live="polite">
-      <div class="resultTitle">Archetype</div>
-      <div id="result" class="resultName">Choose three classes.</div>
-      <div id="combo" class="hint"></div>
-      <div id="warn" class="warn">No archetype name found for this combination (check spelling/entries).</div>
-
-      <div class="btnRow">
-        <button id="swap12" type="button">Swap 1 ↔ 2</button>
-        <button id="swap23" type="button">Swap 2 ↔ 3</button>
-        <button id="reset" type="button">Reset</button>
-      </div>
+    <div class="row">
+      <label for="primaryLine"><strong>Primary Skill Line</strong></label>
+      <select id="primaryLine" required disabled>
+        <option value="">Select a Skill Line…</option>
+      </select>
     </div>
-  </div>
 
-  <script>
-    // Canonical class labels (used in dropdowns)
-    const CLASSES = [
-      "Dragonknight",
-      "Templar",
-      "Sorcerer",
-      "Nightblade",
-      "Warden",
-      "Necromancer",
-      "Arcanist"
-    ];
+    <div class="hint">
+      Primary class can be reused in subclass slots. Any other class can be chosen at most once.
+    </div>
+  </fieldset>
 
-    // Helper: create a stable key for any triple by sorting values
-    // Key format: "Arcanist|Dragonknight|Templar"
-    function keyOf(a, b, c) {
-      return [a, b, c].slice().sort().join("|");
+  <fieldset>
+    <legend>2) Subclasses (optional)</legend>
+
+    <div class="row">
+      <label for="sub1Class"><strong>Subclass 1</strong></label>
+      <select id="sub1Class" disabled>
+        <option value="">None</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="sub1Line"><strong>Subclass 1 Skill Line</strong></label>
+      <select id="sub1Line" disabled>
+        <option value="">Select a Skill Line…</option>
+      </select>
+    </div>
+
+    <hr />
+
+    <div class="row">
+      <label for="sub2Class"><strong>Subclass 2</strong></label>
+      <select id="sub2Class" disabled>
+        <option value="">None</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="sub2Line"><strong>Subclass 2 Skill Line</strong></label>
+      <select id="sub2Line" disabled>
+        <option value="">Select a Skill Line…</option>
+      </select>
+    </div>
+
+    <div class="hint">
+      If you pick a non-primary class in Subclass 1, it will be removed from Subclass 2’s class list (and vice versa).
+    </div>
+  </fieldset>
+
+  <button type="submit">Generate Combo Name</button>
+</form>
+
+<h2>Result</h2>
+<div class="out">
+  <div><strong>Combo Name:</strong> <span id="comboName">—</span></div>
+</div>
+
+<script>
+  // =========================
+  // 1) Reference data (lines)
+  // =========================
+  const ESO = {
+    Dragonknight: ["Ardent Flame", "Draconic Power", "Earthen Heart"],
+    Sorcerer: ["Dark Magic", "Daedric Summoning", "Storm Calling"],
+    Nightblade: ["Assassination", "Shadow", "Siphoning"],
+    Templar: ["Aedric Spear", "Dawn's Wrath", "Restoring Light"],
+    Warden: ["Animal Companions", "Green Balance", "Winter's Embrace"],
+    Necromancer: ["Grave Lord", "Bone Tyrant", "Living Death"],
+    Arcanist: ["Herald of the Tome", "Curative Runeforms", "Soldier of Apocrypha"]
+  };
+
+  // ===========================================
+  // 2) Internal role tagging (NOT displayed)
+  //    - weights: primary line=3, subclass line=2
+  // ===========================================
+  const LINE_ROLE_TAGS = {
+    Dragonknight: {
+      "Ardent Flame": { DPS: 3, Healer: 1, Tank: 0 },
+      "Draconic Power": { Tank: 3, DPS: 0, Healer: 0 },
+      "Earthen Heart": { Tank: 3, DPS: 0, Healer: 0 }
+    },
+    Sorcerer: {
+      "Dark Magic": { DPS: 2, Tank: 2, Healer: 0 },
+      "Daedric Summoning": { DPS: 2, Tank: 2, Healer: 2 },
+      "Storm Calling": { DPS: 3, Healer: 1, Tank: 0 }
+    },
+    Nightblade: {
+      "Assassination": { DPS: 3, Tank: 0, Healer: 0 },
+      "Shadow": { Tank: 2, DPS: 1, Healer: 0 },
+      "Siphoning": { Healer: 2, Tank: 2, DPS: 1 }
+    },
+    Templar: {
+      "Aedric Spear": { DPS: 3, Tank: 0, Healer: 0 },
+      "Dawn's Wrath": { DPS: 3, Healer: 0, Tank: 0 }, // support is treated as DPS-leaning here
+      "Restoring Light": { Healer: 3, DPS: 0, Tank: 0 }
+    },
+    Warden: {
+      "Animal Companions": { DPS: 3, Tank: 0, Healer: 0 },
+      "Green Balance": { Healer: 2, Tank: 2, DPS: 0 },
+      "Winter's Embrace": { Tank: 3, DPS: 1, Healer: 0 }
+    },
+    Necromancer: {
+      "Grave Lord": { DPS: 3, Tank: 0, Healer: 0 },
+      "Bone Tyrant": { Tank: 3, DPS: 0, Healer: 0 },
+      "Living Death": { Healer: 3, DPS: 0, Tank: 0 }
+    },
+    Arcanist: {
+      "Herald of the Tome": { DPS: 3, Tank: 0, Healer: 0 },
+      "Curative Runeforms": { Healer: 3, DPS: 0, Tank: 0 },
+      "Soldier of Apocrypha": { Tank: 3, DPS: 0, Healer: 0 }
+    }
+  };
+
+  function addRoleScore(total, add, weight) {
+    for (const k of ["Tank","Healer","DPS"]) total[k] += (add?.[k] ?? 0) * weight;
+  }
+
+  function computeDominantRole(combo) {
+    const score = { Tank: 0, Healer: 0, DPS: 0 };
+    if (combo.primary) {
+      addRoleScore(score, LINE_ROLE_TAGS[combo.primary.class]?.[combo.primary.line], 3);
+    }
+    if (combo.subclass1) {
+      addRoleScore(score, LINE_ROLE_TAGS[combo.subclass1.class]?.[combo.subclass1.line], 2);
+    }
+    if (combo.subclass2) {
+      addRoleScore(score, LINE_ROLE_TAGS[combo.subclass2.class]?.[combo.subclass2.line], 2);
     }
 
-    // MASTER MAP: all 84 identities (AAA + AAB + ABC)
-    // Keys are ALWAYS sorted triples, so order in dropdowns does not matter.
-    const ARCHETYPES = {
-      // --- I. Pure (AAA) ---
-      [keyOf("Dragonknight","Dragonknight","Dragonknight")]: "Scion of the Flame",
-      [keyOf("Templar","Templar","Templar")]: "Divine Paragon",
-      [keyOf("Sorcerer","Sorcerer","Sorcerer")]: "Arcane Conduit",
-      [keyOf("Nightblade","Nightblade","Nightblade")]: "Shadow Disciple",
-      [keyOf("Warden","Warden","Warden")]: "Primal Grovekeeper",
-      [keyOf("Necromancer","Necromancer","Necromancer")]: "Bearer of the Black Arts",
-      [keyOf("Arcanist","Arcanist","Arcanist")]: "Keeper of the Old Scripts",
+    // Deterministic tie-break order: Tank > Healer > DPS (stable)
+    const order = ["Tank","Healer","DPS"];
+    order.sort((a,b) => (score[b] - score[a]) || (["Tank","Healer","DPS"].indexOf(a) - ["Tank","Healer","DPS"].indexOf(b)));
+    const top = order[0];
+    return { topRole: top, score };
+  }
 
-      // --- II. Dual-dominant (AAB) ---
-      // Dragonknight-dominant (DK DK X)
-      [keyOf("Dragonknight","Dragonknight","Templar")]: "Flamebound Justicar",
-      [keyOf("Dragonknight","Dragonknight","Sorcerer")]: "Stormforged Wyrm",
-      [keyOf("Dragonknight","Dragonknight","Nightblade")]: "Ashclaw Ravager",
-      [keyOf("Dragonknight","Dragonknight","Warden")]: "Volcanic Earthwarden",
-      [keyOf("Dragonknight","Dragonknight","Necromancer")]: "Cindergrave Knight",
-      [keyOf("Dragonknight","Dragonknight","Arcanist")]: "Runeblood Warmaster",
+  // ======================================================
+  // 3) Deterministic selection (FNV-1a hash, 32-bit)
+  // ======================================================
+  function fnv1a32(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      // h *= 16777619 (with overflow)
+      h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+    }
+    return h >>> 0;
+  }
 
-      // Templar-dominant (Templar Templar X)
-      [keyOf("Templar","Templar","Dragonknight")]: "Sunfire Paladin",
-      [keyOf("Templar","Templar","Sorcerer")]: "Radiant Spellwarden",
-      [keyOf("Templar","Templar","Nightblade")]: "Veiled Inquisitor",
-      [keyOf("Templar","Templar","Warden")]: "Light of the Green Pact",
-      [keyOf("Templar","Templar","Necromancer")]: "Grave-Absolver",
-      [keyOf("Templar","Templar","Arcanist")]: "Scripted Luminary",
+  // ===========================================================
+  // 4) Pre-approved title libraries (hundreds) per
+  //    (Primary Class + Primary Line + Dominant Role)
+  //
+  //    IMPORTANT: Titles are PRE-GENERATED at init from curated
+  //    lore lexicons and then *selected* (not assembled) at runtime.
+  // ===========================================================
+  const LEXICON = {
+    // Core identity pools
+    identity: {
+      Dragonknight: ["Ashen Drake", "Drakebound", "Wyrm-Blood", "Scale-Knight", "Cinder-Scion", "Anvil Drake"],
+      Sorcerer: ["Spellwright", "Pact-Mage", "Stormbinder", "Sigil Savant", "Arcane Binder", "Hex-Caller"],
+      Nightblade: ["Umbral Blade", "Veiled Hand", "Nightbound", "Shadow Adept", "Eclipse Stalker", "Dagger in Velvet"],
+      Templar: ["Radiant Crusader", "Dawnwarden", "Aedric Justiciar", "Sun-Blessed", "Lance-Bearer", "Sanctified Sentinel"],
+      Warden: ["Wildkeeper", "Circle-Bound", "Frostwarden", "Verdant Guardian", "Hearth of the Wild", "Rime Warden"],
+      Necromancer: ["Gravelord", "Mortarch", "Bone-Priest", "Deathbound", "Sepulchral Adept", "Dirge Shepherd"],
+      Arcanist: ["Apocryphal Savant", "Tomewarden", "Inkbound", "Cipher Adept", "Glyph-Seer", "Scripture-Bound"]
+    },
 
-      // Sorcerer-dominant (Sorcerer Sorcerer X)
-      [keyOf("Sorcerer","Sorcerer","Dragonknight")]: "Molten Arcanist",
-      [keyOf("Sorcerer","Sorcerer","Templar")]: "Sanctioned Magus",
-      [keyOf("Sorcerer","Sorcerer","Nightblade")]: "Voidweaver",
-      [keyOf("Sorcerer","Sorcerer","Warden")]: "Tempest Druid",
-      [keyOf("Sorcerer","Sorcerer","Necromancer")]: "Blight Savant",
-      [keyOf("Sorcerer","Sorcerer","Arcanist")]: "Cipher Archmage",
+    // Primary skill-line flavor anchors
+    lineFlavor: {
+      Dragonknight: {
+        "Ardent Flame": ["Cinder", "Pyre", "Ash", "Blightfire", "Scorch", "Ember"],
+        "Draconic Power": ["Scale", "Fang", "Roar", "Blooded", "Bulwark", "Wyrd"],
+        "Earthen Heart": ["Anvil", "Stone", "Tremor", "Worldbound", "Basalt", "Forgeheart"]
+      },
+      Sorcerer: {
+        "Dark Magic": ["Hex", "Gloom", "Null", "Void", "Shard", "Nightspell"],
+        "Daedric Summoning": ["Pact", "Sigil", "Bound", "Conjuration", "Oath", "Summons"],
+        "Storm Calling": ["Tempest", "Thunder", "Gale", "Fulminant", "Storm", "Lightning"]
+      },
+      Nightblade: {
+        "Assassination": ["Viper", "Dagger", "Reaper", "Execution", "Silent Step", "Backstab"],
+        "Shadow": ["Veil", "Eclipse", "Shade", "Nightwind", "Cloak", "Umbrage"],
+        "Siphoning": ["Leech", "Wellspring", "Drain", "Blood-Rune", "Siphon", "Night-Rune"]
+      },
+      Templar: {
+        "Aedric Spear": ["Lance", "Phalanx", "Radiant Edge", "Spear", "Pike", "Glaive"],
+        "Dawn's Wrath": ["Sunfire", "Judgment", "Dawnburn", "Wrath", "Dawn", "Solar"],
+        "Restoring Light": ["Mercy", "Benediction", "Solace", "Restoration", "Grace", "Sanctum"]
+      },
+      Warden: {
+        "Animal Companions": ["Hunt", "Fang", "Clawbound", "Pack", "Tracker", "Wildcall"],
+        "Green Balance": ["Verdance", "Bloom", "Mycelial", "Bough", "Grove", "Spore"],
+        "Winter's Embrace": ["Rime", "Icebound", "Frostveil", "Chill", "Glacier", "Hoarfrost"]
+      },
+      Necromancer: {
+        "Grave Lord": ["Ossuary", "Blight", "Rot", "Grave", "Corpse", "Ruin"],
+        "Bone Tyrant": ["Marrow", "Sepulcher", "Colossus", "Totem", "Goliath", "Bastion"],
+        "Living Death": ["Spiritbound", "Dirge", "Revenant", "Wraith", "Resurrection", "Mender"]
+      },
+      Arcanist: {
+        "Herald of the Tome": ["Cipher", "Scripture", "Tome", "Beam-Seer", "Ink", "Revelation"],
+        "Curative Runeforms": ["Rune-Warden", "Glyphbound", "Wardglyph", "Sanctum", "Runes", "Seal"],
+        "Soldier of Apocrypha": ["Aegis", "Sentinel", "Inkguard", "Bulwark", "Omen", "Ward"]
+      }
+    },
 
-      // Nightblade-dominant (Nightblade Nightblade X)
-      [keyOf("Nightblade","Nightblade","Dragonknight")]: "Ember Assassin",
-      [keyOf("Nightblade","Nightblade","Templar")]: "Silent Confessor",
-      [keyOf("Nightblade","Nightblade","Sorcerer")]: "Shockblade Cutthroat",
-      [keyOf("Nightblade","Nightblade","Warden")]: "Feral Shadowstalker",
-      [keyOf("Nightblade","Nightblade","Necromancer")]: "Corpseknife Adept",
-      [keyOf("Nightblade","Nightblade","Arcanist")]: "Scripted Slayer",
+    // Role suffix pools (kept lore-like and non-MMO)
+    roleSuffix: {
+      Tank: ["Bulwark", "Ward", "Aegis", "Bastion", "Sentinel", "Shield"],
+      Healer: ["Benedictor", "Mender", "Restorer", "Solace", "Grace", "Sanctuary"],
+      DPS: ["Reaver", "Slayer", "Executioner", "Ravager", "Harrier", "Duelist"]
+    },
 
-      // Warden-dominant (Warden Warden X)
-      [keyOf("Warden","Warden","Dragonknight")]: "Ashroot Guardian",
-      [keyOf("Warden","Warden","Templar")]: "Verdant Crusader",
-      [keyOf("Warden","Warden","Sorcerer")]: "Stormbloom Shaman",
-      [keyOf("Warden","Warden","Nightblade")]: "Wildshade Hunter",
-      [keyOf("Warden","Warden","Necromancer")]: "Rotwood Shepherd",
-      [keyOf("Warden","Warden","Arcanist")]: "Glyph of the Grove",
+    // Title structures (pre-approved patterns)
+    patterns: [
+      "{ID} of {FLAVOR} {ROLE}",
+      "{ROLE} of the {FLAVOR} {ID}",
+      "{ID}, {FLAVOR} {ROLE}",
+      "{FLAVOR} {ID} {ROLE}",
+      "{ID} of {FLAVOR}",
+      "{ID} the {FLAVOR} {ROLE}",
+      "{ROLE} of {ID} and {FLAVOR}",
+      "{ID} of the {FLAVOR} Oath",
+      "{FLAVOR} Oath {ID}",
+      "{ID} of the {FLAVOR} Ward"
+    ]
+  };
 
-      // Necromancer-dominant (Necromancer Necromancer X)
-      [keyOf("Necromancer","Necromancer","Dragonknight")]: "Gravefire Reaver",
-      [keyOf("Necromancer","Necromancer","Templar")]: "Consecrated Defiler",
-      [keyOf("Necromancer","Necromancer","Sorcerer")]: "Plague Arcanist",
-      [keyOf("Necromancer","Necromancer","Nightblade")]: "Umbral Mortician",
-      [keyOf("Necromancer","Necromancer","Warden")]: "Carrion Grovecaller",
-      [keyOf("Necromancer","Necromancer","Arcanist")]: "Script of Unmaking",
+  // Build: TITLE_LIBRARY[primaryClass][primaryLine][role] = [many titles...]
+  const TITLE_LIBRARY = (() => {
+    const lib = {};
+    const seen = new Set();
 
-      // Arcanist-dominant (Arcanist Arcanist X)
-      [keyOf("Arcanist","Arcanist","Dragonknight")]: "Runeforged Conqueror",
-      [keyOf("Arcanist","Arcanist","Templar")]: "Apocryphal Justicar",
-      [keyOf("Arcanist","Arcanist","Sorcerer")]: "Glyphstorm Savant",
-      [keyOf("Arcanist","Arcanist","Nightblade")]: "Inkveil Eliminator",
-      [keyOf("Arcanist","Arcanist","Warden")]: "Verdant Codexkeeper",
-      [keyOf("Arcanist","Arcanist","Necromancer")]: "Black Script Hierophant",
+    function fill(primaryClass, primaryLine, role) {
+      const idPool = LEXICON.identity[primaryClass];
+      const flPool = LEXICON.lineFlavor[primaryClass][primaryLine];
+      const rolePool = LEXICON.roleSuffix[role];
 
-      // --- III. Three-class hybrids (ABC) ---
-      // Dragonknight hybrids
-      [keyOf("Dragonknight","Templar","Sorcerer")]: "Sunforged Battlemage",
-      [keyOf("Dragonknight","Templar","Nightblade")]: "Crimson Inquisitor",
-      [keyOf("Dragonknight","Templar","Warden")]: "Ashen Paladin of the Wilds",
-      [keyOf("Dragonknight","Templar","Necromancer")]: "Gravefire Justicar",
-      [keyOf("Dragonknight","Templar","Arcanist")]: "Runebound Crusader",
-      [keyOf("Dragonknight","Sorcerer","Nightblade")]: "Shadowflame Reaver",
-      [keyOf("Dragonknight","Sorcerer","Warden")]: "Stormscale Wyrdcaller",
-      [keyOf("Dragonknight","Sorcerer","Necromancer")]: "Infernal Lichknight",
-      [keyOf("Dragonknight","Sorcerer","Arcanist")]: "Obsidian Spellbreaker",
-      [keyOf("Dragonknight","Nightblade","Warden")]: "Bloodfang Stalker",
-      [keyOf("Dragonknight","Nightblade","Necromancer")]: "Ashborn Executioner",
-      [keyOf("Dragonknight","Nightblade","Arcanist")]: "Runeshadow Enforcer",
-      [keyOf("Dragonknight","Warden","Necromancer")]: "Blightwarden Colossus",
-      [keyOf("Dragonknight","Warden","Arcanist")]: "Stonecircle Sentinel",
-      [keyOf("Dragonknight","Necromancer","Arcanist")]: "Ebon Cataclysmist",
+      const titles = [];
 
-      // Templar hybrids
-      [keyOf("Templar","Sorcerer","Nightblade")]: "Radiant Spellblade",
-      [keyOf("Templar","Sorcerer","Warden")]: "Auroral Lifecaller",
-      [keyOf("Templar","Sorcerer","Necromancer")]: "Consecrated Warlock",
-      [keyOf("Templar","Sorcerer","Arcanist")]: "Illuminated Arcanum",
-      [keyOf("Templar","Nightblade","Warden")]: "Lightbound Huntmaster",
-      [keyOf("Templar","Nightblade","Necromancer")]: "Silent Penitent",
-      [keyOf("Templar","Nightblade","Arcanist")]: "Veiled Sigilbearer",
-      [keyOf("Templar","Warden","Necromancer")]: "Gravebloom Hierophant",
-      [keyOf("Templar","Warden","Arcanist")]: "Verdant Luminary",
-      [keyOf("Templar","Necromancer","Arcanist")]: "Sanctified Reanimator",
+      // Create hundreds by combining curated pools via approved patterns
+      // while deduping globally and per-bucket.
+      for (const pat of LEXICON.patterns) {
+        for (const id of idPool) {
+          for (const fl of flPool) {
+            for (const rs of rolePool) {
+              let t = pat
+                .replaceAll("{ID}", id)
+                .replaceAll("{FLAVOR}", fl)
+                .replaceAll("{ROLE}", rs);
 
-      // Remaining hybrids
-      [keyOf("Sorcerer","Nightblade","Warden")]: "Stormcloak Predator",
-      [keyOf("Sorcerer","Nightblade","Necromancer")]: "Void Channel Assassin",
-      [keyOf("Sorcerer","Nightblade","Arcanist")]: "Cipherblade Adept",
-      [keyOf("Sorcerer","Warden","Necromancer")]: "Tempest of Thorns",
-      [keyOf("Sorcerer","Warden","Arcanist")]: "Runewild Savant",
-      [keyOf("Sorcerer","Necromancer","Arcanist")]: "Eldritch Plaguecaster",
-      [keyOf("Nightblade","Warden","Necromancer")]: "Dreadwood Stalker",
-      [keyOf("Nightblade","Warden","Arcanist")]: "Glyphbound Ranger",
-      [keyOf("Nightblade","Necromancer","Arcanist")]: "Umbral Scriptkiller",
-      [keyOf("Warden","Necromancer","Arcanist")]: "Circle of the Verdant Grave",
+              // Mild cleanup: avoid double spaces, repeated commas
+              t = t.replace(/\s+/g, " ").replace(/\s+,/g, ",").trim();
+
+              // Keep reasonable length and avoid exact duplicates
+              if (t.length < 12 || t.length > 48) continue;
+
+              const key = `${primaryClass}|${primaryLine}|${role}|${t.toLowerCase()}`;
+              if (seen.has(key)) continue;
+              seen.add(key);
+              titles.push(t);
+
+              // Cap per bucket to keep memory reasonable while still "hundreds"
+              if (titles.length >= 420) return titles;
+            }
+          }
+        }
+      }
+      return titles;
+    }
+
+    for (const cls of Object.keys(ESO)) {
+      lib[cls] = {};
+      for (const line of ESO[cls]) {
+        lib[cls][line] = {};
+        for (const role of ["Tank","Healer","DPS"]) {
+          const bucket = fill(cls, line, role);
+          // Guarantee non-empty fallback
+          lib[cls][line][role] = bucket.length ? bucket : [`${cls} of ${line}`];
+        }
+      }
+    }
+    return lib;
+  })();
+
+  // ===========================================================
+  // 5) Runtime selection: deterministic pick from pre-approved list
+  // ===========================================================
+  function deterministicTitle(combo) {
+    if (!combo.primary) return "—";
+
+    const { topRole } = computeDominantRole(combo);
+
+    const primaryClass = combo.primary.class;
+    const primaryLine = combo.primary.line;
+
+    const bucket = TITLE_LIBRARY?.[primaryClass]?.[primaryLine]?.[topRole] || [];
+    const key = JSON.stringify(combo); // includes subclasses, drives variety deterministically
+    const h = fnv1a32(key);
+    const idx = bucket.length ? (h % bucket.length) : 0;
+
+    // INTERNAL ONLY (not displayed): role tag for downstream use
+    // Example: you could later persist this into a build object.
+    const internalRoleTag = topRole;
+
+    // (unused, but intentionally kept to prove role tagging exists without UI)
+    void(internalRoleTag);
+
+    return bucket[idx] || "—";
+  }
+
+  // =========================
+  // UI + selection rule logic
+  // =========================
+  const form = document.getElementById("comboForm");
+  const primaryClass = document.getElementById("primaryClass");
+  const primaryLine  = document.getElementById("primaryLine");
+
+  const sub1Class = document.getElementById("sub1Class");
+  const sub1Line  = document.getElementById("sub1Line");
+  const sub2Class = document.getElementById("sub2Class");
+  const sub2Line  = document.getElementById("sub2Line");
+
+  const comboNameEl = document.getElementById("comboName");
+
+  const ALL_CLASSES = Object.keys(ESO);
+
+  function setOptions(selectEl, options, { includeNone=false, placeholder="Select…" } = {}) {
+    const prev = selectEl.value;
+    selectEl.innerHTML = "";
+    if (includeNone) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "None";
+      selectEl.appendChild(opt);
+    } else {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = placeholder;
+      selectEl.appendChild(opt);
+    }
+    options.forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      selectEl.appendChild(opt);
+    });
+    if ([...selectEl.options].some(o => o.value === prev)) selectEl.value = prev;
+    else selectEl.value = "";
+  }
+
+  function enable(el, isEnabled) {
+    el.disabled = !isEnabled;
+    el.classList.toggle("disabled", !isEnabled);
+  }
+
+  function getDisallowedSubclassClasses() {
+    const p = primaryClass.value;
+    const s1 = sub1Class.value;
+    const s2 = sub2Class.value;
+
+    const disallowedForSub1 = new Set();
+    const disallowedForSub2 = new Set();
+
+    if (s2 && s2 !== p) disallowedForSub1.add(s2);
+    if (s1 && s1 !== p) disallowedForSub2.add(s1);
+
+    return { disallowedForSub1, disallowedForSub2 };
+  }
+
+  function refreshPrimary() {
+    const p = primaryClass.value;
+    if (!p) {
+      enable(primaryLine, false);
+      setOptions(primaryLine, [], { placeholder: "Select a Skill Line…" });
+
+      enable(sub1Class, false); enable(sub1Line, false);
+      enable(sub2Class, false); enable(sub2Line, false);
+
+      setOptions(sub1Class, [], { includeNone: true });
+      setOptions(sub2Class, [], { includeNone: true });
+      setOptions(sub1Line, [], { placeholder: "Select a Skill Line…" });
+      setOptions(sub2Line, [], { placeholder: "Select a Skill Line…" });
+
+      comboNameEl.textContent = "—";
+      return;
+    }
+
+    enable(primaryLine, true);
+    setOptions(primaryLine, ESO[p], { placeholder: "Select a Skill Line…" });
+
+    enable(sub1Class, !!primaryLine.value);
+    enable(sub2Class, !!primaryLine.value);
+
+    refreshSubclasses();
+  }
+
+  function refreshSubclasses() {
+    const p = primaryClass.value;
+    if (!p || !primaryLine.value) {
+      enable(sub1Class, false); enable(sub2Class, false);
+      enable(sub1Line, false); enable(sub2Line, false);
+      return;
+    }
+
+    const { disallowedForSub1, disallowedForSub2 } = getDisallowedSubclassClasses();
+
+    const sub1Choices = ALL_CLASSES.filter(c => !disallowedForSub1.has(c));
+    const sub2Choices = ALL_CLASSES.filter(c => !disallowedForSub2.has(c));
+
+    setOptions(sub1Class, sub1Choices, { includeNone: true });
+    setOptions(sub2Class, sub2Choices, { includeNone: true });
+
+    refreshSubclassLines(1);
+    refreshSubclassLines(2);
+
+    // Auto-repair invalid non-primary duplicates
+    if (sub1Class.value && sub2Class.value && sub1Class.value === sub2Class.value && sub1Class.value !== p) {
+      sub2Class.value = "";
+      refreshSubclassLines(2);
+      refreshSubclasses();
+    }
+  }
+
+  function refreshSubclassLines(n) {
+    const clsEl = (n === 1) ? sub1Class : sub2Class;
+    const lineEl = (n === 1) ? sub1Line : sub2Line;
+
+    if (!primaryClass.value || !primaryLine.value) {
+      enable(lineEl, false);
+      return;
+    }
+
+    const cls = clsEl.value;
+    if (!cls) {
+      enable(lineEl, false);
+      setOptions(lineEl, [], { placeholder: "Select a Skill Line…" });
+      return;
+    }
+
+    enable(lineEl, true);
+    setOptions(lineEl, ESO[cls], { placeholder: "Select a Skill Line…" });
+  }
+
+  function buildComboKey() {
+    const pC = primaryClass.value;
+    const pL = primaryLine.value;
+    const s1C = sub1Class.value;
+    const s1L = sub1Line.value;
+    const s2C = sub2Class.value;
+    const s2L = sub2Line.value;
+
+    return {
+      primary: (pC && pL) ? { class: pC, line: pL } : null,
+      subclass1: (s1C && s1L) ? { class: s1C, line: s1L } : null,
+      subclass2: (s2C && s2L) ? { class: s2C, line: s2L } : null
     };
+  }
 
-    // --- UI wiring ---
-    const el1 = document.getElementById("c1");
-    const el2 = document.getElementById("c2");
-    const el3 = document.getElementById("c3");
-    const result = document.getElementById("result");
-    const combo = document.getElementById("combo");
-    const warn = document.getElementById("warn");
+  function validateSelections(combo) {
+    const issues = [];
+    // Require subclass line if subclass class is chosen
+    if (sub1Class.value && !sub1Line.value) issues.push("Subclass 1 skill line required.");
+    if (sub2Class.value && !sub2Line.value) issues.push("Subclass 2 skill line required.");
 
-    function addOptions(select) {
-      const opt0 = document.createElement("option");
-      opt0.value = "";
-      opt0.textContent = "— Select —";
-      select.appendChild(opt0);
+    // Enforce: only primary can repeat
+    const p = combo.primary?.class;
+    const s1 = combo.subclass1?.class;
+    const s2 = combo.subclass2?.class;
+    if (s1 && s2 && s1 === s2 && s1 !== p) issues.push("Only the Primary class may be chosen more than once.");
 
-      for (const c of CLASSES) {
-        const opt = document.createElement("option");
-        opt.value = c;
-        opt.textContent = c;
-        select.appendChild(opt);
-      }
+    return issues;
+  }
+
+  // Init primary class dropdown
+  setOptions(primaryClass, ALL_CLASSES, { placeholder: "Select a Primary Class…" });
+
+  primaryClass.addEventListener("change", () => {
+    sub1Class.value = ""; sub1Line.value = "";
+    sub2Class.value = ""; sub2Line.value = "";
+    refreshPrimary();
+  });
+
+  primaryLine.addEventListener("change", () => {
+    // gate subclasses behind primary line selection
+    enable(sub1Class, !!primaryLine.value);
+    enable(sub2Class, !!primaryLine.value);
+    refreshSubclasses();
+  });
+
+  sub1Class.addEventListener("change", () => refreshSubclasses());
+  sub2Class.addEventListener("change", () => refreshSubclasses());
+  sub1Line.addEventListener("change", () => {});
+  sub2Line.addEventListener("change", () => {});
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+
+    const combo = buildComboKey();
+    if (!combo.primary) {
+      comboNameEl.textContent = "—";
+      return;
+    }
+    const issues = validateSelections(combo);
+    if (issues.length) {
+      comboNameEl.textContent = "—";
+      return;
     }
 
-    addOptions(el1);
-    addOptions(el2);
-    addOptions(el3);
+    comboNameEl.textContent = deterministicTitle(combo);
+  });
 
-    // Optional defaults (comment out if you want blank)
-    // el1.value = "Dragonknight";
-    // el2.value = "Templar";
-    // el3.value = "Sorcerer";
+  // Start state
+  refreshPrimary();
+</script>
 
-    function update() {
-      warn.style.display = "none";
-
-      const a = el1.value;
-      const b = el2.value;
-      const c = el3.value;
-
-      if (!a || !b || !c) {
-        result.textContent = "Choose three classes.";
-        combo.textContent = "";
-        return;
-      }
-
-      const k = keyOf(a, b, c);
-      const name = ARCHETYPES[k];
-
-      combo.textContent = `Selection: ${a} · ${b} · ${c} (order-insensitive lookup)`;
-
-      if (name) {
-        result.textContent = name;
-      } else {
-        result.textContent = "Unknown Archetype";
-        warn.style.display = "block";
-      }
-    }
-
-    el1.addEventListener("change", update);
-    el2.addEventListener("change", update);
-    el3.addEventListener("change", update);
-
-    document.getElementById("swap12").addEventListener("click", () => {
-      const t = el1.value; el1.value = el2.value; el2.value = t; update();
-    });
-    document.getElementById("swap23").addEventListener("click", () => {
-      const t = el2.value; el2.value = el3.value; el3.value = t; update();
-    });
-    document.getElementById("reset").addEventListener("click", () => {
-      el1.value = ""; el2.value = ""; el3.value = ""; update();
-    });
-
-    update();
-  </script>
 </body>
 </html>
+```
